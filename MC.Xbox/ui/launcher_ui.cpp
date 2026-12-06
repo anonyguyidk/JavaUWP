@@ -11,7 +11,7 @@
 #include "launcher_common.h"
 #include "minecraft_auth.h"
 #include "minecraft_launch.h"
-#include "profiles.h"
+#include "../profiles/profiles.h"
 #include "remote_file_server.h"
 #include "qr_code.h"
 #include "telemetry.h"
@@ -39,13 +39,6 @@ extern ComPtr<ICoreWindow> g_authWindow;
 // as character events rather than as key presses
 static std::mutex g_offlineTypedMutex;
 static std::wstring g_offlineTyped;
-
-using Microsoft::WRL::ComPtr;
-using i18n::Tr;
-using i18n::TrFormat;
-using namespace ABI::Windows::UI::Core;
-
-extern ComPtr<ICoreWindow> g_authWindow;
 
 static bool IsVirtualKeyDown(ICoreWindow* window, ABI::Windows::System::VirtualKey key) {
     if (!CoreWindowAcceptsInput()) return false;
@@ -450,6 +443,8 @@ static void ShowCrashScreen(ICoreWindow* window, AuthScreenRenderer* renderer, A
         rightWas = rightDown;
         upWas = upDown;
         downWas = downDown;
+        leftWas = leftDown;
+        rightWas = rightDown;
         selectWas = selectDown;
         backWas = backDown;
         std::this_thread::sleep_for(std::chrono::milliseconds(16));

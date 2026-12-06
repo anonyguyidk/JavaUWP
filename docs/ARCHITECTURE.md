@@ -219,8 +219,6 @@ Changing the default target requires updating `scripts/config.ps1` and usually `
 | Change remote uploads | `net/remote_file_server.cpp` |
 | Change native mouse behavior | `MC.Xbox/App.cpp`, `glfw_shim/glfw_uwp.cpp`, `ui/launcher_mouse.cpp` |
 
-## Auth Boundary
-
-Bandit Launcher requires legitimate Microsoft/Xbox authentication and Minecraft entitlement verification. Architecture changes must keep that boundary intact. Do not add offline fallbacks, optional auth switches, or alternate launch paths that skip ownership checks.
+.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) and [LEGAL.md](LEGAL.md).

@@ -65,7 +65,6 @@ struct AuthUiState {
     bool modsProfileBuiltin = false;
     bool modsProfileControllerModEnabled = true;
     std::vector<std::wstring> modsProfileMods;
-    // parallel to modsProfileMods, true when that jar sits in disabled-mods
     std::vector<bool> modsProfileModOff;
     int modsProfileScroll = 0;
     int modsProfileFocus = 0;
@@ -92,7 +91,6 @@ struct AuthUiState {
     std::wstring crashFootnote;
 
     bool showChangelog = false;
-    // the same screen doubles as the new version notice, which adds a QR code and two buttons
     bool changelogOffer = false;
     std::wstring changelogHeadline;
     std::wstring changelogSub;
@@ -134,3 +132,4 @@ struct AuthUiState {
     std::string createOfflineError;
     bool createOfflineEditing = false;
 };
+
