@@ -5,6 +5,7 @@
 #include "mods_browser.h"
 #include "mods_ui_globals.h"
 #include "auth_screen.h"
+#include "../auth/offline_account.h"
 #include "launcher_mouse.h"
 #include "i18n.h"
 #include "launcher_common.h"
@@ -17,10 +18,27 @@
 #include "update_check.h"
 
 #include <chrono>
-#include <random>
+#include <mutex>
+#include <string>
 #include <thread>
 
 #include <wrl.h>
+
+#include <winrt/base.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.UI.Core.h>
+
+using Microsoft::WRL::ComPtr;
+using i18n::Tr;
+using i18n::TrFormat;
+using namespace ABI::Windows::UI::Core;
+
+extern ComPtr<ICoreWindow> g_authWindow;
+
+// the characters typed into the create offline profile field, the keyboard arrives
+// as character events rather than as key presses
+static std::mutex g_offlineTypedMutex;
+static std::wstring g_offlineTyped;
 
 using Microsoft::WRL::ComPtr;
 using i18n::Tr;
@@ -972,7 +990,350 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
     }
 }
 
-bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out) {
+// the name entry for a new local account
+static bool ShowCreateOfflineAccount(
+    ICoreWindow* window,
+    AuthScreenRenderer* renderer,
+    AuthUiState& state,
+    OfflineAccount& outAccount);
+
+// the local account picker, shown once before the Microsoft sign in
+static bool ShowOfflineAccountPicker(
+    ICoreWindow* window,
+    AuthScreenRenderer* renderer,
+    AuthUiState& state,
+    const std::wstring& runtimeRoot,
+    OfflineAccount& outAccount,
+    bool& choseMicrosoft) {
+    state.showOfflineAccountSelect = true;
+    state.showCreateOfflineAccount = false;
+    state.title = Tr(L"Choose an account");
+    state.progress = -1.0f;
+    state.offlineAccounts = LoadAllOfflineAccounts();
+    state.offlineAccountSelected = state.offlineAccounts.empty() ? -1 : 0;
+    state.offlineAccountScroll = 0;
+    state.offlineAccountFocus = 0;
+    state.status = Tr(L"Choose a profile");
+    state.detail = Tr(L"Offline Profile (Single-player / Local LAN only)");
+    state.isError = false;
+
+    bool upWas = false;
+    bool downWas = false;
+    bool leftWas = false;
+    bool rightWas = false;
+    bool selectWas = false;
+    bool backWas = false;
+
+    while (true) {
+        state.animation = static_cast<float>((GetTickCount64() % 100000) / 1000.0);
+        RenderAuth(renderer, state);
+
+        const bool upDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Up,
+            ABI::Windows::System::VirtualKey_GamepadDPadUp,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickUp
+        });
+        const bool downDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Down,
+            ABI::Windows::System::VirtualKey_GamepadDPadDown,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickDown
+        });
+        const bool selectDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Enter,
+            ABI::Windows::System::VirtualKey_Space,
+            ABI::Windows::System::VirtualKey_GamepadA
+        });
+        const bool backDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Escape,
+            ABI::Windows::System::VirtualKey_GamepadB
+        });
+        const bool leftDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Left,
+            ABI::Windows::System::VirtualKey_GamepadDPadLeft,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickLeft
+        });
+        const bool rightDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Right,
+            ABI::Windows::System::VirtualKey_GamepadDPadRight,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickRight
+        });
+
+        LauncherMouse& mouse = LauncherMouseInstance();
+        const bool mouseClicked = mouse.Visible() && mouse.TakeClick();
+        int clicked = -1;
+        if (mouseClicked) {
+            const int hit = renderer->HitTest(mouse.X(), mouse.Y());
+            if (hit >= launchhit::kOfflineAccountSelect &&
+                hit < launchhit::kOfflineAccountSelect + static_cast<int>(state.offlineAccounts.size())) {
+                clicked = launchhit::kOfflineAccountSelect;
+                state.offlineAccountSelected = hit - launchhit::kOfflineAccountSelect;
+                state.offlineAccountFocus = 0;
+            } else if (hit == launchhit::kOfflineAccountCreate) {
+                clicked = launchhit::kOfflineAccountCreate;
+                state.offlineAccountFocus = 1;
+            } else if (hit == launchhit::kOfflineAccountUseMsa) {
+                clicked = launchhit::kOfflineAccountUseMsa;
+                state.offlineAccountFocus = 2;
+            } else if (hit == launchhit::kBack) {
+                clicked = launchhit::kBack;
+            }
+        }
+
+        if (upDown && !upWas) {
+            if (state.offlineAccountFocus == 0) {
+                if (state.offlineAccountSelected > 0) {
+                    --state.offlineAccountSelected;
+                } else if (!state.offlineAccounts.empty()) {
+                    state.offlineAccountFocus = 2;
+                }
+            } else {
+                state.offlineAccountFocus = 0;
+            }
+        }
+        if (downDown && !downWas) {
+            if (state.offlineAccountFocus == 0) {
+                if (state.offlineAccountSelected + 1 < static_cast<int>(state.offlineAccounts.size())) {
+                    ++state.offlineAccountSelected;
+                } else if (!state.offlineAccounts.empty()) {
+                    state.offlineAccountFocus = 1;
+                } else {
+                    state.offlineAccountFocus = 1;
+                }
+            } else if (state.offlineAccountFocus == 1) {
+                state.offlineAccountFocus = 2;
+            } else {
+                state.offlineAccountFocus = 0;
+            }
+        }
+        if (leftDown && !leftWas) {
+            if (state.offlineAccountFocus == 1) {
+                state.offlineAccountFocus = 2;
+            } else if (state.offlineAccountFocus == 2) {
+                state.offlineAccountFocus = 1;
+            }
+        }
+        if (rightDown && !rightWas) {
+            if (state.offlineAccountFocus == 1) {
+                state.offlineAccountFocus = 2;
+            } else if (state.offlineAccountFocus == 2) {
+                state.offlineAccountFocus = 1;
+            }
+        }
+
+        // keep the selected row inside the visible part of the list
+        constexpr int kVisibleRows = 5;
+        if (state.offlineAccountSelected >= 0) {
+            if (state.offlineAccountSelected < state.offlineAccountScroll) {
+                state.offlineAccountScroll = state.offlineAccountSelected;
+            } else if (state.offlineAccountSelected >= state.offlineAccountScroll + kVisibleRows) {
+                state.offlineAccountScroll = state.offlineAccountSelected - kVisibleRows + 1;
+            }
+        }
+
+        if (backDown && !backWas) {
+            state.showOfflineAccountSelect = false;
+            return false;
+        }
+
+        const bool activate = (selectDown && !selectWas) || clicked >= 0;
+        if (activate) {
+            if (clicked == launchhit::kOfflineAccountUseMsa || state.offlineAccountFocus == 2) {
+                WriteLog(L"Account picker: Microsoft account chosen");
+                state.showOfflineAccountSelect = false;
+                choseMicrosoft = true;
+                return true;
+            }
+            if (clicked == launchhit::kOfflineAccountCreate || state.offlineAccountFocus == 1) {
+                WriteLog(L"Account picker: create offline profile chosen");
+                state.offlineAccountFocus = 0;
+                if (ShowCreateOfflineAccount(window, renderer, state, outAccount)) return true;
+                // the create flow was cancelled, carry on with the picker
+                state.offlineAccounts = LoadAllOfflineAccounts();
+                if (state.offlineAccountSelected >= static_cast<int>(state.offlineAccounts.size())) {
+                    state.offlineAccountSelected = state.offlineAccounts.empty() ? -1 : 0;
+                }
+                continue;
+            }
+            if (state.offlineAccountSelected >= 0 &&
+                state.offlineAccountSelected < static_cast<int>(state.offlineAccounts.size())) {
+                outAccount = state.offlineAccounts[static_cast<size_t>(state.offlineAccountSelected)];
+                WriteLogF(L"Account picker: offline profile %s chosen", a2w(outAccount.username.c_str()).c_str());
+                state.showOfflineAccountSelect = false;
+                choseMicrosoft = false;
+                return true;
+            }
+        }
+
+        upWas = upDown;
+        downWas = downDown;
+        leftWas = leftDown;
+        rightWas = rightDown;
+        selectWas = selectDown;
+        backWas = backDown;
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+}
+
+// the name entry for a new local account
+static bool ShowCreateOfflineAccount(
+    ICoreWindow* window,
+    AuthScreenRenderer* renderer,
+    AuthUiState& state,
+    OfflineAccount& outAccount) {
+    state.showOfflineAccountSelect = false;
+    state.showCreateOfflineAccount = true;
+    state.createOfflineUsername.clear();
+    state.createOfflineError.clear();
+    state.createOfflineEditing = true;
+    state.status = Tr(L"Type a name");
+    state.detail = Tr(L"3-16 characters, letters, numbers and underscore only.");
+    state.isError = false;
+
+    // the keyboard comes in as character events, so the name is read here
+    std::wstring typed;
+    winrt::Windows::UI::Core::CoreWindow charWindow{ nullptr };
+    winrt::event_token charToken{};
+    bool charRegistered = false;
+    try {
+        winrt::copy_from_abi(charWindow, window);
+        charToken = charWindow.CharacterReceived(
+            [](winrt::Windows::UI::Core::CoreWindow const&,
+               winrt::Windows::UI::Core::CharacterReceivedEventArgs const& args) {
+                const wchar_t ch = static_cast<wchar_t>(args.KeyCode());
+                std::lock_guard<std::mutex> lock(g_offlineTypedMutex);
+                if (ch == 8) {
+                    if (!g_offlineTyped.empty()) g_offlineTyped.pop_back();
+                } else if (ch >= 32 && ch != 127 && g_offlineTyped.size() < 16) {
+                    const bool alphaNumeric =
+                        (ch >= L'a' && ch <= L'z') || (ch >= L'A' && ch <= L'Z') ||
+                        (ch >= L'0' && ch <= L'9');
+                    if (alphaNumeric || ch == L'_') g_offlineTyped.push_back(ch);
+                }
+            });
+        charRegistered = true;
+    } catch (...) {
+        WriteLog(L"Create offline profile: the keyboard could not be opened");
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_offlineTypedMutex);
+        g_offlineTyped.clear();
+    }
+
+    bool upWas = false;
+    bool downWas = false;
+    bool leftWas = false;
+    bool rightWas = false;
+    bool selectWas = false;
+    bool backWas = false;
+    bool result = false;
+
+    while (true) {
+        {
+            std::lock_guard<std::mutex> lock(g_offlineTypedMutex);
+            state.createOfflineUsername = w2a(g_offlineTyped.c_str());
+        }
+
+        std::string nameError;
+        if (!state.createOfflineUsername.empty() &&
+            !ValidateOfflineUsername(state.createOfflineUsername, nameError)) {
+            state.createOfflineError = nameError;
+        } else {
+            state.createOfflineError.clear();
+        }
+
+        state.animation = static_cast<float>((GetTickCount64() % 100000) / 1000.0);
+        RenderAuth(renderer, state);
+
+        const bool upDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Up,
+            ABI::Windows::System::VirtualKey_GamepadDPadUp,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickUp
+        });
+        const bool downDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Down,
+            ABI::Windows::System::VirtualKey_GamepadDPadDown,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickDown
+        });
+        const bool selectDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Enter,
+            ABI::Windows::System::VirtualKey_Space,
+            ABI::Windows::System::VirtualKey_GamepadA
+        });
+        const bool backDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Escape,
+            ABI::Windows::System::VirtualKey_GamepadB
+        });
+        const bool leftDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Left,
+            ABI::Windows::System::VirtualKey_GamepadDPadLeft,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickLeft
+        });
+        const bool rightDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Right,
+            ABI::Windows::System::VirtualKey_GamepadDPadRight,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickRight
+        });
+
+        LauncherMouse& mouse = LauncherMouseInstance();
+        const bool mouseClicked = mouse.Visible() && mouse.TakeClick();
+        int clicked = -1;
+        if (mouseClicked) {
+            const int hit = renderer->HitTest(mouse.X(), mouse.Y());
+            if (hit == launchhit::kOfflineAccountConfirmCreate) clicked = launchhit::kOfflineAccountConfirmCreate;
+            else if (hit == launchhit::kBack) clicked = launchhit::kBack;
+        }
+
+        if (backDown && !backWas) {
+            break;
+        }
+
+        if ((selectDown && !selectWas) || clicked == launchhit::kOfflineAccountConfirmCreate) {
+            std::string error;
+            std::string uuid;
+            if (state.createOfflineUsername.empty()) {
+                state.createOfflineError = "Type a name first";
+                state.isError = true;
+            } else if (!ValidateOfflineUsername(state.createOfflineUsername, state.createOfflineError)) {
+                state.isError = true;
+            } else if (!AddOfflineAccount(state.createOfflineUsername, uuid, error)) {
+                state.createOfflineError = error;
+                state.isError = true;
+            } else {
+                OfflineAccount account;
+                if (!LoadOfflineAccount(uuid, account)) {
+                    state.createOfflineError = "The new offline profile could not be read back";
+                    state.isError = true;
+                } else {
+                    outAccount = account;
+                    result = true;
+                    WriteLogF(L"Offline profile created: %s", a2w(account.username.c_str()).c_str());
+                    break;
+                }
+            }
+        }
+
+        upWas = upDown;
+        downWas = downDown;
+        leftWas = leftDown;
+        rightWas = rightDown;
+        selectWas = selectDown;
+        backWas = backDown;
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+
+    if (charRegistered && charWindow) {
+        try { charWindow.CharacterReceived(charToken); } catch (...) {}
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_offlineTypedMutex);
+        g_offlineTyped.clear();
+    }
+    state.showCreateOfflineAccount = false;
+    state.createOfflineEditing = false;
+    return result;
+}
+
+bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out, const std::wstring& runtimeRoot) {
     AuthScreenRenderer rendererInstance;
     AuthScreenRenderer* renderer = nullptr;
     if (rendererInstance.Initialize(window)) {
@@ -984,9 +1345,35 @@ bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out) {
     state.showDeviceCode = false;
     state.progress = 0.12f;
     state.verificationUri = L"microsoft.com/link";
-    state.status = Tr(L"Checking saved Microsoft session");
+    state.status = Tr(L"Checking saved sessions");
     RenderAuth(renderer, state);
 
+    // a profile can be bound to a local account, then that account is used as it is
+    const std::string profileOfflineId = GetActiveProfileOfflineAccountId(runtimeRoot);
+    if (!profileOfflineId.empty()) {
+        OfflineAccount bound;
+        if (LoadOfflineAccount(profileOfflineId, bound)) {
+            out.username = bound.username;
+            out.uuid = bound.uuid;
+            out.accessToken = "0";
+            out.userType = "legacy";
+            // a local profile never expires, so the launcher does not ask for a new sign in
+            out.expiresAt = (std::chrono::steady_clock::time_point::max)();
+
+            state.status = TrFormat(L"Signed in as {0} (offline)", { a2w(out.username.c_str()) });
+            state.detail = Tr(L"Offline Profile (Single-player / Local LAN only)");
+            state.progress = 1.0f;
+            state.isError = false;
+            RenderAuth(renderer, state);
+            SleepWithAuthUi(renderer, state, 700);
+            return true;
+        }
+        // the account was removed, so the profile falls back to Microsoft
+        WriteLog(L"The offline profile for the active profile is missing, using Microsoft sign in");
+        SetProfileOfflineAccountId(runtimeRoot, GetActiveProfileId(runtimeRoot), "");
+    }
+
+    // a saved Microsoft session is used next, it is the normal path
     const std::string savedRefreshToken = LoadRefreshToken();
     if (!savedRefreshToken.empty()) {
         MicrosoftTokenResponse refreshed;
@@ -1019,6 +1406,48 @@ bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out) {
             state.isError = true;
             RenderAuth(renderer, state);
             return false;
+        }
+    }
+
+    // no saved session, so the account picker decides between a local profile and Microsoft
+    OfflineAccount offlineAccount;
+    bool choseMicrosoft = false;
+    if (renderer && !ShowOfflineAccountPicker(window, renderer, state, runtimeRoot, offlineAccount, choseMicrosoft)) {
+        state.status = Tr(L"Sign in cancelled");
+        state.detail = L"";
+        state.isError = false;
+        RenderAuth(renderer, state);
+        return false;
+    }
+
+    if (!choseMicrosoft) {
+        out.username = offlineAccount.username;
+        out.uuid = offlineAccount.uuid;
+        out.accessToken = "0";
+        out.userType = "legacy";
+        // a local profile never expires, so the launcher does not ask for a new sign in
+        out.expiresAt = (std::chrono::steady_clock::time_point::max)();
+
+        // bind the active profile to the local account so the next launch goes straight there
+        const std::wstring activeProfileId = GetActiveProfileId(runtimeRoot);
+        if (!activeProfileId.empty() && activeProfileId != L"vanilla") {
+            SetProfileOfflineAccountId(runtimeRoot, activeProfileId, offlineAccount.uuid);
+        }
+
+        state.status = TrFormat(L"Signed in as {0} (offline)", { a2w(out.username.c_str()) });
+        state.detail = Tr(L"Offline Profile (Single-player / Local LAN only)");
+        state.progress = 1.0f;
+        state.isError = false;
+        RenderAuth(renderer, state);
+        SleepWithAuthUi(renderer, state, 700);
+        return true;
+    }
+
+    // the Microsoft account is used, so the active profile is no longer bound to a local one
+    {
+        const std::wstring activeProfileId = GetActiveProfileId(runtimeRoot);
+        if (!activeProfileId.empty() && activeProfileId != L"vanilla") {
+            SetProfileOfflineAccountId(runtimeRoot, activeProfileId, "");
         }
     }
 

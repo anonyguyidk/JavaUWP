@@ -426,6 +426,7 @@ bool BuildMinecraftAuth(const std::string& microsoftAccessToken, LaunchAuthConfi
     }
 
     out.expiresAt = expiresAt;
+    out.userType = "msa";
     WriteLogF(L"Minecraft auth resolved username=%s uuid=%s",
         a2w(out.username.c_str()).c_str(),
         a2w(out.uuid.c_str()).c_str());

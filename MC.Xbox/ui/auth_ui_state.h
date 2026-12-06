@@ -9,6 +9,7 @@
 #include "mod_types.h"
 #include "profiles.h"
 #include "qr_code.h"
+#include "offline_account.h"
 
 constexpr int kModsTargetRowsVisible = 10;
 
@@ -119,4 +120,17 @@ struct AuthUiState {
     std::wstring settingsNote;
     ModSource settingsModSource = ModSource::Modrinth;
     std::wstring settingsCurseForgeKeyHint;
+
+    // the local account picker, shown before the Microsoft sign in
+    bool showOfflineAccountSelect = false;
+    std::vector<OfflineAccount> offlineAccounts;
+    int offlineAccountSelected = -1;
+    int offlineAccountScroll = 0;
+    int offlineAccountFocus = 0; // 0 accounts, 1 create, 2 use Microsoft
+
+    // the create local account flow
+    bool showCreateOfflineAccount = false;
+    std::string createOfflineUsername;
+    std::string createOfflineError;
+    bool createOfflineEditing = false;
 };
