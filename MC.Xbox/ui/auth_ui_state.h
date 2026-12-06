@@ -131,5 +131,6 @@ struct AuthUiState {
     std::string createOfflineUsername;
     std::string createOfflineError;
     bool createOfflineEditing = false;
+    int createOfflineFocus = 0;
 };
 

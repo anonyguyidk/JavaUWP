@@ -18,6 +18,7 @@
 #include "update_check.h"
 
 #include <chrono>
+#include <random>
 #include <mutex>
 #include <string>
 #include <thread>
