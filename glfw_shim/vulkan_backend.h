@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <vulkan/vulkan.h>
+#include <vulkan/vulkan_win32.h>
 #include <cstdio>
 #include <cstdarg>
 #include <vector>
@@ -79,6 +80,8 @@ static PFN_vkCreateCoreWindowSurfaceKHR p_vkCreateCoreWindowSurfaceKHR = nullptr
 static PFN_vkGetInstanceProcAddr p_vkGetInstanceProcAddr = nullptr;
 static PFN_vkGetDeviceProcAddr p_vkGetDeviceProcAddr = nullptr;
 static PFN_vkDestroySurfaceKHR p_vkDestroySurfaceKHR = nullptr;
+static PFN_vkDeviceWaitIdle p_vkDeviceWaitIdle = nullptr;
+static PFN_vkDestroyCommandPool p_vkDestroyCommandPool = nullptr;
 
 static void Log(const char* fmt, ...) {
     if (!s_log) return;
@@ -131,6 +134,8 @@ static bool LoadVulkanCoreFunctions(HMODULE vulkan) {
     // Critical: get the function pointers for loading extensions
     p_vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)GetProcAddress(vulkan, "vkGetInstanceProcAddr");
     p_vkGetDeviceProcAddr = (PFN_vkGetDeviceProcAddr)GetProcAddress(vulkan, "vkGetDeviceProcAddr");
+    p_vkDeviceWaitIdle = (PFN_vkDeviceWaitIdle)GetProcAddress(vulkan, "vkDeviceWaitIdle");
+    p_vkDestroyCommandPool = (PFN_vkDestroyCommandPool)GetProcAddress(vulkan, "vkDestroyCommandPool");
 
     return p_vkCreateInstance != nullptr && p_vkGetInstanceProcAddr != nullptr && p_vkGetDeviceProcAddr != nullptr;
 }
@@ -520,7 +525,11 @@ static void RenderFrame() {
     rpbi.framebuffer = s_framebuffers[image_index];
     rpbi.renderArea.offset = { 0, 0 };
     rpbi.renderArea.extent = { 1920, 1080 }; // TODO: get from swapchain
-    VkClearValue clear = { .color = { 0.1f, 0.1f, 0.1f, 1.0f } };
+    VkClearValue clear = {};
+    clear.color.float32[0] = 0.1f;
+    clear.color.float32[1] = 0.1f;
+    clear.color.float32[2] = 0.1f;
+    clear.color.float32[3] = 1.0f;
     rpbi.clearValueCount = 1;
     rpbi.pClearValues = &clear;
 
