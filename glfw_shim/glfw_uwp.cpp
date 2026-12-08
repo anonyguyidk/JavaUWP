@@ -254,6 +254,13 @@ static DWORD g_contextThreadId = 0;
 static HMODULE g_opengl32 = NULL;
 static BOOL g_graphicsRuntimeUsesGles = FALSE;
 static BOOL g_initialised = FALSE;
+
+enum GraphicsBackend {
+    BACKEND_WGL = 0,
+    BACKEND_VULKAN = 1,
+    BACKEND_AUTO = 2
+};
+static GraphicsBackend g_selected_backend = BACKEND_AUTO;
 static BOOL g_should_close = FALSE;
 static int g_window_width = 1920;
 static int g_window_height = 1080;
@@ -554,6 +561,17 @@ static bool GraphicsRuntimeReady(const wchar_t* path, BOOL* usesGles) {
         *usesGles = GetFileAttributesW(eglPath) != INVALID_FILE_ATTRIBUTES;
     }
     return true;
+}
+
+static GraphicsBackend DetectBackend() {
+    wchar_t value[32] = {};
+    DWORD len = GetEnvironmentVariableW(L"MC_GRAPHICS_BACKEND", value, ARRAYSIZE(value));
+    if (len > 0 && len < ARRAYSIZE(value)) {
+        if (_wcsicmp(value, L"vulkan") == 0) return BACKEND_VULKAN;
+        if (_wcsicmp(value, L"wgl") == 0) return BACKEND_WGL;
+        if (_wcsicmp(value, L"auto") == 0) return BACKEND_AUTO;
+    }
+    return BACKEND_AUTO;
 }
 
 static bool SelectGraphicsRuntimeDir(
@@ -1837,6 +1855,7 @@ static void RefreshWindowMetrics(bool fireCallbacks) {
 }
 
 #include "wgl_backend.h"
+#include "vulkan_backend.h"
 
 static void WglLogLine(const char* s) { ShimLog("%s", s); }
 
@@ -3400,6 +3419,10 @@ extern "C" __declspec(dllexport) void glfwSwapBuffers(GLFWwindow*) {
         CurrentCursorInputOwner() == CursorInputOwnerMouse) {
         bandit_cursor::Draw();
     }
+    if (g_selected_backend == BACKEND_VULKAN && vulkanb::Active()) {
+        if (vulkanb::Present()) g_presented_frames.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
     if (wglb::Active()) {
         if (wglb::Swap()) g_presented_frames.fetch_add(1, std::memory_order_relaxed);
         return;
@@ -3420,6 +3443,10 @@ extern "C" __declspec(dllexport) int glfwExtensionSupported(const char* name) {
 }
 extern "C" __declspec(dllexport) void* glfwGetProcAddress(const char* name) {
     void* p = NULL;
+    if (g_selected_backend == BACKEND_VULKAN && vulkanb::Active()) {
+        // Vulkan functions resolved via vkGetInstanceProcAddr/vkGetDeviceProcAddr
+        // This is a stub - LWJGL would use Vulkan directly
+    }
     if (wglb::Active()) p = wglb::GetProc(name);
     if (!p && g_opengl32) p = (void*)GetProcAddress(g_opengl32, name);
     if (g_proc_log_count < 200) {
@@ -3567,7 +3594,15 @@ extern "C" __declspec(dllexport) int   glfwVulkanSupported(void) { return GLFW_F
 extern "C" __declspec(dllexport) void* glfwGetInstanceProcAddress(void*, const char*) { return NULL; }
 extern "C" __declspec(dllexport) int   glfwGetPhysicalDevicePresentationSupport(void*, void*, unsigned int) { return GLFW_FALSE; }
 extern "C" __declspec(dllexport) int   glfwCreateWindowSurface(void*, GLFWwindow*, const void*, void*) { return 1; }
-extern "C" __declspec(dllexport) const char** glfwGetRequiredInstanceExtensions(unsigned int* c) { if(c)*c=0; return NULL; }
+extern "C" __declspec(dllexport) const char** glfwGetRequiredInstanceExtensions(unsigned int* c) {
+    static const char* exts[] = {
+        VK_KHR_SURFACE_EXTENSION_NAME,
+        VK_KHR_WIN32_SURFACE_EXTENSION_NAME,
+        VK_EXT_DEBUG_UTILS_EXTENSION_NAME
+    };
+    if (c) *c = 3;
+    return exts;
+}
 
 extern "C" __declspec(dllexport) void* glfwGetEGLDisplay(void) { return NULL; }
 extern "C" __declspec(dllexport) void* glfwGetEGLContext(GLFWwindow*) { return NULL; }
