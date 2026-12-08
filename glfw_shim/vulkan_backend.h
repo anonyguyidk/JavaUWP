@@ -74,7 +74,7 @@ static PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR p_vkGetPhysicalDeviceSurfac
 static PFN_vkGetPhysicalDeviceSurfaceFormatsKHR p_vkGetPhysicalDeviceSurfaceFormatsKHR = nullptr;
 static PFN_vkGetPhysicalDeviceSurfacePresentModesKHR p_vkGetPhysicalDeviceSurfacePresentModesKHR = nullptr;
 static PFN_vkCreateWin32SurfaceKHR p_vkCreateWin32SurfaceKHR = nullptr;
-static PFN_vkCreateCoreWindowSurfaceKHR p_vkCreateCoreWindowSurfaceKHR = nullptr;
+// static PFN_vkCreateCoreWindowSurfaceKHR p_vkCreateCoreWindowSurfaceKHR = nullptr; // Not in SDK 1.3.296
 
 // vkGetInstanceProcAddr / vkGetDeviceProcAddr
 static PFN_vkGetInstanceProcAddr p_vkGetInstanceProcAddr = nullptr;
@@ -167,7 +167,7 @@ static bool Load(HMODULE (*loadfn)(const wchar_t*), void (*logfn)(const char*)) 
 }
 
 static bool CreateInstance() {
-    VkApplicationInfo app_info = {};
+    VkApplicationInfo app_info; ZeroMemory(&app_info, sizeof(app_info));
     app_info.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     app_info.pApplicationName = "BanditLauncher";
     app_info.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
@@ -181,7 +181,7 @@ static bool CreateInstance() {
         VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME,
     };
 
-    VkInstanceCreateInfo ci = {};
+    VkInstanceCreateInfo ci; ZeroMemory(&ci, sizeof(ci));
     ci.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     ci.pApplicationInfo = &app_info;
     ci.enabledExtensionCount = sizeof(extensions) / sizeof(extensions[0]);
@@ -239,7 +239,7 @@ static bool PickPhysicalDevice() {
 
 static bool CreateDevice() {
     float priority = 1.0f;
-    VkDeviceQueueCreateInfo qci = {};
+    VkDeviceQueueCreateInfo qci; ZeroMemory(&qci, sizeof(qci));
     qci.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
     qci.queueFamilyIndex = s_queue_family;
     qci.queueCount = 1;
@@ -249,7 +249,7 @@ static bool CreateDevice() {
         VK_KHR_SWAPCHAIN_EXTENSION_NAME,
     };
 
-    VkDeviceCreateInfo ci = {};
+    VkDeviceCreateInfo ci; ZeroMemory(&ci, sizeof(ci));
     ci.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     ci.queueCreateInfoCount = 1;
     ci.pQueueCreateInfos = &qci;
@@ -272,7 +272,8 @@ static bool CreateDevice() {
 }
 
 static bool CreateSurface(HWND hwnd, HINSTANCE hinstance) {
-    VkWin32SurfaceCreateInfoKHR sci = {};
+    VkWin32SurfaceCreateInfoKHR sci;
+    ZeroMemory(&sci, sizeof(sci));
     sci.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
     sci.hinstance = hinstance;
     sci.hwnd = hwnd;
@@ -280,13 +281,6 @@ static bool CreateSurface(HWND hwnd, HINSTANCE hinstance) {
     VkResult res = p_vkCreateWin32SurfaceKHR(s_instance, &sci, nullptr, &s_surface);
     if (res != VK_SUCCESS) {
         Log("vkCreateWin32SurfaceKHR failed: %d", res);
-        // Try CoreWindow surface for UWP
-        if (p_vkCreateCoreWindowSurfaceKHR) {
-            VkCoreWindowSurfaceCreateInfoKHR cw_sci = {};
-            cw_sci.sType = VK_STRUCTURE_TYPE_CORE_WINDOW_SURFACE_CREATE_INFO_KHR;
-            // For UWP, we'd need ICoreWindow* - skip for now
-            Log("CoreWindow surface not implemented yet");
-        }
         return false;
     }
     Log("Vulkan surface created");
@@ -324,7 +318,7 @@ static bool CreateSwapchain(uint32_t width, uint32_t height) {
         s_image_count = caps.maxImageCount;
     }
 
-    VkSwapchainCreateInfoKHR sci = {};
+    VkSwapchainCreateInfoKHR sci; ZeroMemory(&sci, sizeof(sci));
     sci.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
     sci.surface = s_surface;
     sci.minImageCount = s_image_count;
@@ -352,7 +346,7 @@ static bool CreateSwapchain(uint32_t width, uint32_t height) {
 
     s_image_views.resize(img_count);
     for (uint32_t i = 0; i < img_count; ++i) {
-        VkImageViewCreateInfo ivci = {};
+        VkImageViewCreateInfo ivci; ZeroMemory(&ivci, sizeof(ivci));
         ivci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
         ivci.image = images[i];
         ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
@@ -379,7 +373,7 @@ static bool CreateSwapchain(uint32_t width, uint32_t height) {
 }
 
 static bool CreateRenderPass() {
-    VkAttachmentDescription att = {};
+    VkAttachmentDescription att; ZeroMemory(&att, sizeof(att));
     att.format = VK_FORMAT_B8G8R8A8_UNORM;
     att.samples = VK_SAMPLE_COUNT_1_BIT;
     att.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
@@ -389,16 +383,16 @@ static bool CreateRenderPass() {
     att.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     att.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 
-    VkAttachmentReference color_ref = {};
+    VkAttachmentReference color_ref; ZeroMemory(&color_ref, sizeof(color_ref));
     color_ref.attachment = 0;
     color_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
-    VkSubpassDescription subpass = {};
+    VkSubpassDescription subpass; ZeroMemory(&subpass, sizeof(subpass));
     subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
     subpass.colorAttachmentCount = 1;
     subpass.pColorAttachments = &color_ref;
 
-    VkSubpassDependency dep = {};
+    VkSubpassDependency dep; ZeroMemory(&dep, sizeof(dep));
     dep.srcSubpass = VK_SUBPASS_EXTERNAL;
     dep.dstSubpass = 0;
     dep.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -406,7 +400,7 @@ static bool CreateRenderPass() {
     dep.srcAccessMask = 0;
     dep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 
-    VkRenderPassCreateInfo rpci = {};
+    VkRenderPassCreateInfo rpci; ZeroMemory(&rpci, sizeof(rpci));
     rpci.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
     rpci.attachmentCount = 1;
     rpci.pAttachments = &att;
@@ -427,7 +421,7 @@ static bool CreateFramebuffers() {
     s_framebuffers.resize(s_image_views.size());
     for (size_t i = 0; i < s_image_views.size(); ++i) {
         VkImageView attachments[] = { s_image_views[i] };
-        VkFramebufferCreateInfo fbci = {};
+        VkFramebufferCreateInfo fbci; ZeroMemory(&fbci, sizeof(fbci));
         fbci.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
         fbci.renderPass = s_render_pass;
         fbci.attachmentCount = 1;
@@ -446,7 +440,7 @@ static bool CreateFramebuffers() {
 }
 
 static bool CreateCommandObjects() {
-    VkCommandPoolCreateInfo cpci = {};
+    VkCommandPoolCreateInfo cpci; ZeroMemory(&cpci, sizeof(cpci));
     cpci.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     cpci.queueFamilyIndex = s_queue_family;
     cpci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -457,7 +451,7 @@ static bool CreateCommandObjects() {
         return false;
     }
 
-    VkCommandBufferAllocateInfo cbai = {};
+    VkCommandBufferAllocateInfo cbai; ZeroMemory(&cbai, sizeof(cbai));
     cbai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     cbai.commandPool = s_cmd_pool;
     cbai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
@@ -469,12 +463,12 @@ static bool CreateCommandObjects() {
         return false;
     }
 
-    VkSemaphoreCreateInfo sci = {};
+    VkSemaphoreCreateInfo sci; ZeroMemory(&sci, sizeof(sci));
     sci.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     p_vkCreateSemaphore(s_device, &sci, nullptr, &s_image_avail);
     p_vkCreateSemaphore(s_device, &sci, nullptr, &s_render_finished);
 
-    VkFenceCreateInfo fci = {};
+    VkFenceCreateInfo fci; ZeroMemory(&fci, sizeof(fci));
     fci.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
     p_vkCreateFence(s_device, &fci, nullptr, &s_fence);
@@ -514,12 +508,12 @@ static void RenderFrame() {
         return;
     }
 
-    VkCommandBufferBeginInfo cbbi = {};
+    VkCommandBufferBeginInfo cbbi; ZeroMemory(&cbbi, sizeof(cbbi));
     cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     cbbi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     p_vkBeginCommandBuffer(s_cmd_buffer, &cbbi);
 
-    VkRenderPassBeginInfo rpbi = {};
+    VkRenderPassBeginInfo rpbi; ZeroMemory(&rpbi, sizeof(rpbi));
     rpbi.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     rpbi.renderPass = s_render_pass;
     rpbi.framebuffer = s_framebuffers[image_index];
@@ -540,7 +534,7 @@ static void RenderFrame() {
     p_vkEndCommandBuffer(s_cmd_buffer);
 
     VkPipelineStageFlags wait_stages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
-    VkSubmitInfo si = {};
+    VkSubmitInfo si; ZeroMemory(&si, sizeof(si));
     si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     si.waitSemaphoreCount = 1;
     si.pWaitSemaphores = &s_image_avail;
@@ -552,7 +546,7 @@ static void RenderFrame() {
 
     p_vkQueueSubmit(s_queue, 1, &si, s_fence);
 
-    VkPresentInfoKHR pi = {};
+    VkPresentInfoKHR pi; ZeroMemory(&pi, sizeof(pi));
     pi.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     pi.waitSemaphoreCount = 1;
     pi.pWaitSemaphores = &s_render_finished;
