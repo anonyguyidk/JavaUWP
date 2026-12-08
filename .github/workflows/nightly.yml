@@ -127,7 +127,9 @@ jobs:
 
       - name: Build APPX
         shell: powershell
-        run: .\build.ps1 -SkipStopAppProcesses -ReleaseChannel $(if ($env:GITHUB_REF_NAME -eq "offline-native") { "test-native" } else { "nightly-native" }) -AppxVersion $env:APPX_VERSION
+        run: |
+          $channel = if ($env:GITHUB_REF_NAME -eq "offline-native") { "test-native" } else { "nightly-native" }
+          .\build.ps1 -SkipStopAppProcesses -ReleaseChannel $channel -AppxVersion $env:APPX_VERSION
 
       - name: Stage native release assets
         shell: powershell
