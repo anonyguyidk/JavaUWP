@@ -148,7 +148,7 @@ static void LoadExtensionFunctions() {
     p_vkGetPhysicalDeviceSurfaceFormatsKHR = (PFN_vkGetPhysicalDeviceSurfaceFormatsKHR)p_vkGetInstanceProcAddr(s_instance, "vkGetPhysicalDeviceSurfaceFormatsKHR");
     p_vkGetPhysicalDeviceSurfacePresentModesKHR = (PFN_vkGetPhysicalDeviceSurfacePresentModesKHR)p_vkGetInstanceProcAddr(s_instance, "vkGetPhysicalDeviceSurfacePresentModesKHR");
     p_vkCreateWin32SurfaceKHR = (PFN_vkCreateWin32SurfaceKHR)p_vkGetInstanceProcAddr(s_instance, "vkCreateWin32SurfaceKHR");
-    p_vkCreateCoreWindowSurfaceKHR = (PFN_vkCreateCoreWindowSurfaceKHR)p_vkGetInstanceProcAddr(s_instance, "vkCreateCoreWindowSurfaceKHR");
+    // p_vkCreateCoreWindowSurfaceKHR not available in SDK 1.3.296
 
     // Device-level extensions (if needed after device creation)
     // p_vkQueuePresentKHR = (PFN_vkQueuePresentKHR)p_vkGetDeviceProcAddr(s_device, "vkQueuePresentKHR");

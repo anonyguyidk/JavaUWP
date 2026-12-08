@@ -3420,7 +3420,8 @@ extern "C" __declspec(dllexport) void glfwSwapBuffers(GLFWwindow*) {
         bandit_cursor::Draw();
     }
     if (g_selected_backend == BACKEND_VULKAN && vulkanb::Active()) {
-        if (vulkanb::Present()) g_presented_frames.fetch_add(1, std::memory_order_relaxed);
+        vulkanb::RenderFrame();
+        g_presented_frames.fetch_add(1, std::memory_order_relaxed);
         return;
     }
     if (wglb::Active()) {
