@@ -5,7 +5,7 @@ param(
     [string]$FabricLoader,
     [string]$AssetIndex,
     [string]$AppxVersion = $env:APPX_VERSION,
-    [ValidateSet("", "nightly", "stable", "nightly-native")]
+    [ValidateSet("", "nightly", "stable", "nightly-native", "test-native")]
     [string]$ReleaseChannel = "",
     [switch]$KeepStaging,
     [switch]$SkipStopAppProcesses,
