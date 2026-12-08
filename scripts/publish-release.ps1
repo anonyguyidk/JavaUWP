@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("nightly", "nightly-native", "stable")][string]$Channel = "nightly",
+    [ValidateSet("nightly", "nightly-native", "test-native", "stable")][string]$Channel = "nightly",
     [string]$Tag,
     [Parameter(Mandatory = $true)][string]$Sha,
     [string]$AppxVersion,
@@ -22,6 +22,10 @@ if ($Channel -eq "stable") {
     $headline = "Stable release build from $shortSha."
     $channelNote = "Stable releases are the supported builds."
     $prerelease = $false
+} elseif ($Channel -eq "test-native") {
+    $headline = "Test native build from $shortSha."
+    $channelNote = "TEST BUILD with Vulkan backend and D3D12 driver. Package: BanditVault.BanditLauncherTest. Separate LocalState from main UWP."
+    $prerelease = $true
 } elseif ($Channel -eq "nightly-native") {
     $headline = "Native mouse build from $shortSha."
     $channelNote = "Native mouse was tested on Xbox by the project owner. This separate package has its own LocalState. Use the matching public certificate from this release."

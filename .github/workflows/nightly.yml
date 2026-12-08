@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main-native
+      - offline-native
     paths:
       - ".github/workflows/nightly.yml"
       - "MC.Xbox/**"
@@ -20,7 +21,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: main-native-nightly-build
+  group: ${{ github.ref_name }}-nightly-build
   cancel-in-progress: true
 
 permissions:
@@ -126,7 +127,7 @@ jobs:
 
       - name: Build APPX
         shell: powershell
-        run: .\build.ps1 -SkipStopAppProcesses -ReleaseChannel nightly-native -AppxVersion $env:APPX_VERSION
+        run: .\build.ps1 -SkipStopAppProcesses -ReleaseChannel $(if ($env:GITHUB_REF_NAME -eq "offline-native") { "test-native" } else { "nightly-native" }) -AppxVersion $env:APPX_VERSION
 
       - name: Stage native release assets
         shell: powershell
@@ -149,13 +150,18 @@ jobs:
             dist/BanditLauncherNative-nightly.cer
           if-no-files-found: error
 
-      - name: Move nightly-native tag
+      - name: Move release tag
         shell: powershell
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -f nightly-native $env:GITHUB_SHA
-          git push --force origin refs/tags/nightly-native
+          if ($env:GITHUB_REF_NAME -eq "offline-native") {
+            git tag -f test-native $env:GITHUB_SHA
+            git push --force origin refs/tags/test-native
+          } else {
+            git tag -f nightly-native $env:GITHUB_SHA
+            git push --force origin refs/tags/nightly-native
+          }
 
       - name: Publish nightly-native release
         shell: powershell
