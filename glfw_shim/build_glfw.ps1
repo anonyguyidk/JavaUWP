@@ -26,14 +26,19 @@ $env:INCLUDE = "$($tools.MsvcRoot)\include;" +
                "${sdkRoot}Include\$sdkVer\cppwinrt"
 # Add Vulkan SDK include if available
 if ($env:VULKAN_SDK) {
-    $env:INCLUDE += ";$($env:VULKAN_SDK)\Include"
+    # Convert Unix-style path (/d/a/...) to Windows (D:\...)
+    $vulkanPath = $env:VULKAN_SDK
+    if ($vulkanPath -match '^/([a-z])/') {
+        $vulkanPath = $vulkanPath -replace '^/([a-z])/', '$1:\'
+        $vulkanPath = $vulkanPath -replace '/', '\'
+    }
+    $env:INCLUDE += ";$vulkanPath\Include"
+    $env:LIB += ";$vulkanPath\Lib"
 }
 $env:LIB = "$($tools.MsvcRoot)\lib\x64;" +
            "${sdkRoot}Lib\$sdkVer\ucrt\x64;" +
            "${sdkRoot}Lib\$sdkVer\um\x64"
-if ($env:VULKAN_SDK) {
-    $env:LIB += ";$($env:VULKAN_SDK)\Lib"
-}
+# LIB is added together with INCLUDE above
 
 $sources = @(Get-ChildItem $PSScriptRoot -File -Include *.cpp, *.h, *.def -Recurse | Select-Object -ExpandProperty FullName)
 $stampPath = Join-Path $OutputDir "build.stamp"
